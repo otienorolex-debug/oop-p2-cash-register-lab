@@ -2,18 +2,13 @@
 
 from cash_register import CashRegister
 
-import io
-import sys
 
 class TestCashRegister:
     '''CashRegister in cash_register.py'''
 
-    cash_register = CashRegister()
-    cash_register_with_discount = CashRegister(20)
-
-    def reset_register_totals(self):
-      self.cash_register.total = 0
-      self.cash_register_with_discount.total = 0
+    def setup_method(self):
+        self.cash_register = CashRegister()
+        self.cash_register_with_discount = CashRegister(20)
 
     def test_discount_attribute(self):
         '''takes one optional argument, a discount, on initialization.'''
@@ -34,15 +29,11 @@ class TestCashRegister:
         '''accepts a title and a price and increases the total.'''
         self.cash_register.add_item("eggs", 0.98)
         assert(self.cash_register.total == 0.98)
-        # self.reset_total(self.cash_register)
-        self.reset_register_totals()
 
     def test_add_item_optional_quantity(self):
         '''also accepts an optional quantity.'''
         self.cash_register.add_item("book", 5.00, 3)
         assert(self.cash_register.total == 15.00)
-        # self.cash_register.total = 0
-        self.reset_register_totals()
 
     def test_add_item_with_multiple_items(self):
         '''doesn"t forget about the previous total'''
@@ -52,41 +43,29 @@ class TestCashRegister:
         assert(self.cash_register.total == 9.5)
         self.cash_register.add_item("Justin's Peanut Butter Cups", 2.50, 2)
         assert(self.cash_register.total == 14.5)
-        self.reset_register_totals()
 
     def test_apply_discount(self):
         '''applies the discount to the total price.'''
         self.cash_register_with_discount.add_item("macbook air", 1000)
         self.cash_register_with_discount.apply_discount()   
         assert(self.cash_register_with_discount.total == 800)
-        # self.cash_register_with_discount.total = 0
-        self.reset_register_totals()
 
-    def test_apply_discount_success_message(self):
+    def test_apply_discount_success_message(self, capsys):
         '''prints success message with updated total'''
-        captured_out = io.StringIO()
-        sys.stdout = captured_out
         self.cash_register_with_discount.add_item("macbook air", 1000)
         self.cash_register_with_discount.apply_discount()
-        sys.stdout = sys.__stdout__
-        assert(captured_out.getvalue() == "After the discount, the total comes to $800.\n")
-        self.reset_register_totals()
+        assert capsys.readouterr().out == "After the discount, the total comes to $800.\n"
 
     def test_apply_discount_reduces_total(self):
         '''reduces the total'''
         self.cash_register_with_discount.add_item("macbook air", 1000)
         self.cash_register_with_discount.apply_discount()
         assert(self.cash_register_with_discount.total == 800)
-        self.reset_register_totals()
 
-    def test_apply_discount_when_no_discount(self):
+    def test_apply_discount_when_no_discount(self, capsys):
         '''prints a string error message that there is no discount to apply'''
-        captured_out = io.StringIO()
-        sys.stdout = captured_out
         self.cash_register.apply_discount()
-        sys.stdout = sys.__stdout__
-        assert(captured_out.getvalue() == "There is no discount to apply.\n")
-        self.reset_register_totals()
+        assert capsys.readouterr().out == "There is no discount to apply.\n"
 
     def test_items_list_without_multiples(self):
         '''returns an array containing all items that have been added'''
@@ -102,18 +81,61 @@ class TestCashRegister:
         new_register.add_item("tomato", 1.76, 3)
         assert(new_register.items == ["eggs", "eggs", "tomato", "tomato", "tomato"])
 
+    def test_previous_transactions_records_item_price_and_quantity(self):
+        self.cash_register.add_item("eggs", 1.99, 2)
+        assert self.cash_register.previous_transactions == [
+            {"item": "eggs", "price": 1.99, "quantity": 2}
+        ]
+
+    def test_invalid_discount_keeps_previous_valid_value(self, capsys):
+        register = CashRegister(20)
+        register.discount = 101
+        register.discount = 20.5
+        assert register.discount == 20
+        assert capsys.readouterr().out == "Not valid discount\nNot valid discount\n"
+
+    def test_discount_accepts_zero_and_one_hundred(self):
+        self.cash_register.discount = 0
+        assert self.cash_register.discount == 0
+        self.cash_register.discount = 100
+        assert self.cash_register.discount == 100
+
+    def test_discount_is_not_applied_more_than_once(self):
+        self.cash_register_with_discount.add_item("laptop", 100)
+        self.cash_register_with_discount.apply_discount()
+        self.cash_register_with_discount.apply_discount()
+        assert self.cash_register_with_discount.total == 80
+
     def test_void_last_transaction(self):
-      '''subtracts the last item from the total'''
-      self.cash_register.add_item("apple", 0.99)
-      self.cash_register.add_item("tomato", 1.76)
-      self.cash_register.void_last_transaction()
-      assert(self.cash_register.total == 0.99)
-      self.reset_register_totals()
+        '''subtracts the last item from the total'''
+        self.cash_register.add_item("apple", 0.99)
+        self.cash_register.add_item("tomato", 1.76)
+        self.cash_register.void_last_transaction()
+        assert self.cash_register.total == 0.99
 
     def test_void_last_transaction_with_multiples(self):
-      '''returns the total to 0.0 if all items have been removed'''
-      self.cash_register.add_item("tomato", 1.76, 2)
-      self.cash_register.void_last_transaction() 
-      assert(self.cash_register.total == 0.0)
-      self.reset_register_totals()
-      
+        '''returns the total to 0.0 if all items have been removed'''
+        self.cash_register.add_item("tomato", 1.76, 2)
+        self.cash_register.void_last_transaction()
+        assert self.cash_register.total == 0.0
+
+    def test_void_last_transaction_updates_items_and_history(self):
+        self.cash_register.add_item("apple", 0.99)
+        self.cash_register.add_item("tomato", 1.76, 2)
+        self.cash_register.void_last_transaction()
+        assert self.cash_register.items == ["apple"]
+        assert self.cash_register.previous_transactions == [
+            {"item": "apple", "price": 0.99, "quantity": 1}
+        ]
+
+    def test_void_last_transaction_after_discount_recalculates_total(self):
+        self.cash_register_with_discount.add_item("apple", 5)
+        self.cash_register_with_discount.add_item("tomato", 5)
+        self.cash_register_with_discount.apply_discount()
+        self.cash_register_with_discount.void_last_transaction()
+        assert self.cash_register_with_discount.total == 4
+        assert self.cash_register_with_discount.items == ["apple"]
+
+    def test_void_last_transaction_when_empty(self, capsys):
+        self.cash_register.void_last_transaction()
+        assert capsys.readouterr().out == "There is no transaction to void.\n"
